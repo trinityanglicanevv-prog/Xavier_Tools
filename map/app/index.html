@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time Layers - Layer Old Maps Over Evansville</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; font-family: "Segoe UI", Arial, sans-serif; }
+  body { display: flex; flex-direction: column; }
+
+  header {
+    background: #2f3e55; color: #fff; padding: 8px 12px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  }
+  header h1 { font-size: 17px; margin: 0 14px 0 0; font-weight: 600; }
+  header button, .btn {
+    background: #47617f; color: #fff; border: 1px solid #6b87a3;
+    border-radius: 6px; padding: 6px 12px; font-size: 14px; cursor: pointer;
+  }
+  header button:hover, .btn:hover { background: #557292; }
+  header button.active { background: #c9862b; border-color: #e0a44a; }
+  header .spacer { flex: 1; }
+  header .hint { font-size: 12.5px; color: #c9d6e4; width: 100%; }
+  header .hint:empty { display: none; }
+
+  #main { flex: 1; display: flex; min-height: 0; }
+
+  #sidebar {
+    width: 320px; min-width: 280px; overflow-y: auto; background: #f4f1ea;
+    border-right: 1px solid #ccc; padding: 10px; font-size: 14px;
+  }
+  #sidebar h2 { font-size: 15px; margin: 10px 0 6px; }
+  #sidebar h2:first-child { margin-top: 0; }
+  details.help { background: #fff; border: 1px solid #d8d2c4; border-radius: 8px; padding: 8px 10px; }
+  details.help summary { cursor: pointer; font-weight: 600; }
+  details.help ol { margin: 8px 0 2px 18px; padding: 0; }
+  details.help li { margin-bottom: 5px; }
+
+  .layer-card {
+    background: #fff; border: 1px solid #d8d2c4; border-radius: 8px;
+    padding: 8px 10px; margin-bottom: 8px;
+  }
+  .layer-card.selected { border-color: #c9862b; box-shadow: 0 0 0 2px #f0d9ae; }
+  .layer-card .row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+  .layer-card .name { font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .layer-card input[type="number"] { width: 74px; padding: 3px 5px; font-size: 14px; }
+  .layer-card input[type="range"] { flex: 1; }
+  .layer-card .small { font-size: 12px; color: #666; }
+  .layer-card button { font-size: 13px; padding: 4px 9px; border-radius: 5px; border: 1px solid #b9b2a2; background: #efe9dc; cursor: pointer; }
+  .layer-card button:hover { background: #e5dcc8; }
+  .layer-card button.positioning { background: #c9862b; color: #fff; border-color: #a96f1f; }
+  .layer-card .missing { color: #a33; font-size: 12.5px; }
+  .empty-note { color: #777; font-style: italic; }
+
+  #mapwrap { flex: 1; position: relative; min-width: 0; }
+  #map { position: absolute; inset: 0; }
+
+  #timebar {
+    background: #2f3e55; color: #fff; padding: 8px 14px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  #timebar label { font-size: 14px; }
+  #timebar input[type="range"] { flex: 1; min-width: 160px; }
+  #timeYear { font-size: 17px; font-weight: 700; min-width: 52px; text-align: center; }
+  #timebar .mode { font-size: 13.5px; }
+  #timebar select { font-size: 14px; padding: 3px; }
+
+  .corner-handle {
+    width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+    background: #ff8c1a; border: 3px solid #fff; box-shadow: 0 0 4px rgba(0,0,0,.55);
+    cursor: move;
+  }
+  .rotate-handle {
+    width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+    background: #1a9cff; border: 3px solid #fff; box-shadow: 0 0 4px rgba(0,0,0,.55);
+    cursor: grab;
+  }
+  .note-popup textarea { width: 210px; height: 64px; font-family: inherit; font-size: 13.5px; }
+  .note-popup button { margin-top: 5px; margin-right: 5px; }
+  .placing-note #map { cursor: crosshair; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🗺️ Time Layers</h1>
+  <button id="btnAddImages">➕ Add map pictures</button>
+  <button id="btnAddNote">📍 Add a note</button>
+  <span class="spacer"></span>
+  <button id="btnSaveProject">💾 Save project</button>
+  <button id="btnOpenProject">📂 Open project</button>
+  <button id="btnSavePicture">🖼️ Save picture of this view</button>
+  <div class="hint" id="topHint"></div>
+  <input type="file" id="fileImages" accept="image/*" multiple hidden>
+  <input type="file" id="fileProject" accept=".json,application/json" hidden>
+  <input type="file" id="fileReattach" accept="image/*" multiple hidden>
+</header>
+
+<div id="main">
+  <aside id="sidebar">
+    <details class="help" open>
+      <summary>How to use this</summary>
+      <ol>
+        <li>Click <b>➕ Add map pictures</b> and pick scans of old maps (TIFFs work if you turn them into PNGs first — the converter does that).</li>
+        <li>Type the <b>year</b> each map was made in its box below.</li>
+        <li>Click <b>Position this map</b>, then drag the map and its orange corner dots until the old streets line up with today's.</li>
+        <li>Use each map's <b>Fade</b> slider to see through it, and the <b>time bar</b> at the bottom to travel through the years.</li>
+        <li>Everything saves itself in this browser as you work. <b>Save project</b> makes a file you can keep or share.</li>
+      </ol>
+    </details>
+
+    <h2>Your map layers</h2>
+    <div id="layerList"></div>
+    <p class="empty-note" id="noLayers">No maps yet. Add a picture of an old map to begin.</p>
+
+    <h2>Today's map underneath</h2>
+    <p>
+      <label><input type="radio" name="basemap" value="streets" checked> Streets</label><br>
+      <label><input type="radio" name="basemap" value="satellite"> Satellite photos</label>
+    </p>
+    <p class="empty-note">Tip: satellite view makes it easier to line up old maps with today's buildings and riverbank.</p>
+  </aside>
+
+  <div id="mapwrap"><div id="map"></div></div>
+</div>
+
+<footer id="timebar">
+  <label for="timeSlider">⏳ Travel through time:</label>
+  <select id="timeMode">
+    <option value="stack">Show all maps stacked</option>
+    <option value="era">One era at a time</option>
+  </select>
+  <input type="range" id="timeSlider" min="1800" max="2026" value="2026" step="1" disabled>
+  <span id="timeYear">All years</span>
+</footer>
+
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
