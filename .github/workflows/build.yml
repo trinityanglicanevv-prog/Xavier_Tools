@@ -1,0 +1,32 @@
+name: Build Windows exes
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: pip install pyinstaller pillow pymupdf
+
+      - name: Build Universal Image Converter
+        run: pyinstaller --onefile --windowed --name UniversalImageConverter converter/converter.py
+
+      - name: Build Time Layers launcher
+        run: pyinstaller --onefile --windowed --name TimeLayers --add-data "map/app;mapapp" map/launcher.py
+
+      - name: Upload exes
+        uses: actions/upload-artifact@v4
+        with:
+          name: xavier-map-tools-exes
+          path: |
+            dist/UniversalImageConverter.exe
+            dist/TimeLayers.exe
